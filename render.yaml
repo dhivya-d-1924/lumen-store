@@ -1,0 +1,47 @@
+# Render Blueprint — deploys BOTH services from this one repo.
+# Dashboard: New -> Blueprint -> connect this repo -> Apply.
+# https://render.com/docs/blueprint-spec
+
+services:
+  # ---------------------------------------------------------------------
+  # BACKEND — Django + SQLite (persistent disk keeps the DB across deploys)
+  # ---------------------------------------------------------------------
+  - type: web
+    name: lumen-backend
+    runtime: python
+    rootDir: lumen-backend
+    plan: starter                 # persistent disks require a paid plan (free tier can't mount one)
+    buildCommand: ./build.sh
+    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEBUG
+        value: "False"
+      - key: DB_DIR
+        value: /var/data
+      - key: PYTHON_VERSION
+        value: "3.12.0"
+      - key: CORS_ORIGINS
+        fromService:
+          name: lumen-frontend
+          type: web
+          property: host        # returns e.g. "lumen-frontend.onrender.com" — settings.py adds https:// automatically
+    disk:
+      name: lumen-data
+      mountPath: /var/data
+      sizeGB: 1
+
+  # ---------------------------------------------------------------------
+  # FRONTEND — static site, just index.html, no build step required
+  # ---------------------------------------------------------------------
+  - type: web
+    name: lumen-frontend
+    runtime: static
+    rootDir: .
+    buildCommand: "true"          # nothing to build — index.html is served as-is
+    staticPublishPath: .
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
